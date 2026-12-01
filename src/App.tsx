@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type TouchEvent } from 'react';
 import {
   AlertTriangle,
   ArrowRightCircle,
@@ -7,18 +7,20 @@ import {
   CheckCircle,
   ChevronLeft,
   ChevronRight,
+  ImagePlus,
   Inbox,
   PlusCircle,
   QrCode,
   Trash2,
   Zap,
 } from 'lucide-react';
-import { AddModal } from './components/AddModal';
+import { AddModal, type PendingImagePayload } from './components/AddModal';
 import { BarcodeSvg } from './components/BarcodeSvg';
 import { BarcodeZoomModal } from './components/BarcodeZoomModal';
 import { NotificationModal } from './components/NotificationModal';
 import { WalletLogo } from './components/WalletLogo';
 import type { TabFilter, WalletItem } from './types';
+import { compressImageFile, detectBarcodeFromFile } from './utils/image';
 import {
   formatBarcodeText,
   getColorClasses,
@@ -45,6 +47,8 @@ export default function App() {
   const [quickIndex, setQuickIndex] = useState(0);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [pendingImage, setPendingImage] = useState<PendingImagePayload | null>(null);
+  const [isReadingImage, setIsReadingImage] = useState(false);
   const [isNotiOpen, setIsNotiOpen] = useState(false);
   const [zoomItemId, setZoomItemId] = useState<string | null>(null);
 
@@ -52,6 +56,7 @@ export default function App() {
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number>(0);
+  const emptyImageInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     try {
@@ -135,9 +140,31 @@ export default function App() {
     }
   };
 
+  const handleQuickImagePick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsReadingImage(true);
+    try {
+      const [dataUrl, detectedBarcode] = await Promise.all([
+        compressImageFile(file),
+        detectBarcodeFromFile(file),
+      ]);
+      setPendingImage({ dataUrl, detectedBarcode });
+      setIsAddOpen(true);
+    } catch (err) {
+      console.warn('이미지 로드 오류:', err);
+      showToast('이미지를 불러오지 못했습니다.');
+    } finally {
+      setIsReadingImage(false);
+    }
+  };
+
   const handleAddItem = (newItem: WalletItem) => {
     setItems((prev) => [...prev, newItem]);
     setIsAddOpen(false);
+    setPendingImage(null);
     setQuickIndex(0);
     showToast('새 항목이 등록되어 순차 목록에 반영되었습니다.');
   };
@@ -309,8 +336,26 @@ export default function App() {
                 사용 가능한 쿠폰이나 멤버십이 없습니다
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                하단 버튼을 눌러 자주 쓰는 카드를 등록해 보세요!
+                직접 입력하거나 이미지로 간편하게 등록해 보세요!
               </p>
+              <input
+                ref={emptyImageInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleQuickImagePick}
+                className="hidden"
+              />
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  disabled={isReadingImage}
+                  onClick={() => emptyImageInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 active:bg-brand-700 text-white text-xs font-bold shadow-sm shadow-brand-500/20 transition active:scale-95 disabled:opacity-60"
+                >
+                  <ImagePlus className="w-4 h-4 shrink-0" />
+                  <span>{isReadingImage ? '이미지 읽는 중...' : '이미지로 넣기'}</span>
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -338,15 +383,34 @@ export default function App() {
                 </span>
               </div>
 
-              {/* 바코드 디스플레이 (클릭 시 확대) */}
+              {/* 바코드 / 이미지 디스플레이 (클릭 시 확대) */}
               <div
                 onClick={() => setZoomItemId(currentQuickItem.id)}
-                className="cursor-pointer bg-slate-50 active:bg-slate-100 border border-slate-200/80 rounded-2xl p-3.5 flex flex-col items-center justify-center transition mb-4"
+                className="cursor-pointer bg-slate-50 active:bg-slate-100 border border-slate-200/80 rounded-2xl p-3.5 flex flex-col items-center justify-center transition mb-4 gap-2"
               >
-                <BarcodeSvg code={currentQuickItem.barcode} height={54} className="w-full h-16" />
-                <span className="text-xs font-mono font-semibold text-slate-600 tracking-widest mt-1">
-                  {formatBarcodeText(currentQuickItem.barcode)}
-                </span>
+                {currentQuickItem.imageDataUrl && !currentQuickItem.barcode ? (
+                  <>
+                    <img
+                      src={currentQuickItem.imageDataUrl}
+                      alt={`${currentQuickItem.brand} ${currentQuickItem.title}`}
+                      className="w-full max-h-28 object-contain rounded-xl bg-white"
+                    />
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      터치하여 이미지 크게 보기
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <BarcodeSvg
+                      code={currentQuickItem.barcode}
+                      height={54}
+                      className="w-full h-16"
+                    />
+                    <span className="text-xs font-mono font-semibold text-slate-600 tracking-widest mt-1">
+                      {formatBarcodeText(currentQuickItem.barcode)}
+                    </span>
+                  </>
+                )}
               </div>
 
               {/* 순차 제어 액션 버튼 */}
@@ -586,7 +650,10 @@ export default function App() {
       <div className="fixed bottom-0 left-0 right-0 w-full max-w-lg mx-auto px-4 pt-3 pb-safe bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent pointer-events-none flex justify-center z-20">
         <button
           type="button"
-          onClick={() => setIsAddOpen(true)}
+          onClick={() => {
+            setPendingImage(null);
+            setIsAddOpen(true);
+          }}
           className="pointer-events-auto w-full py-4 px-6 rounded-2xl bg-slate-900 active:bg-slate-800 text-white font-bold text-sm shadow-xl shadow-slate-900/20 flex items-center justify-center gap-2 transition transform active:scale-95"
         >
           <PlusCircle className="w-5 h-5 text-brand-400" />
@@ -595,7 +662,15 @@ export default function App() {
       </div>
 
       {/* 모달 1: 새 카드/쿠폰 등록 */}
-      <AddModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onAdd={handleAddItem} />
+      <AddModal
+        isOpen={isAddOpen}
+        onClose={() => {
+          setIsAddOpen(false);
+          setPendingImage(null);
+        }}
+        onAdd={handleAddItem}
+        initialImage={pendingImage}
+      />
 
       {/* 모달 2: 알림 센터 */}
       <NotificationModal

@@ -1,12 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { ImagePlus, Trash2, X } from 'lucide-react';
 import type { CardColor, ItemType, WalletItem } from '../types';
+import { compressImageFile, detectBarcodeFromFile } from '../utils/image';
 import { getRelativeDate } from '../utils/wallet';
+
+export interface PendingImagePayload {
+  dataUrl: string;
+  detectedBarcode: string | null;
+}
 
 interface AddModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (item: WalletItem) => void;
+  initialImage?: PendingImagePayload | null;
 }
 
 const COLOR_OPTIONS: { value: CardColor; bgClass: string; ringClass: string }[] = [
@@ -17,24 +24,30 @@ const COLOR_OPTIONS: { value: CardColor; bgClass: string; ringClass: string }[] 
   { value: 'slate', bgClass: 'bg-slate-800', ringClass: 'peer-checked:ring-slate-800' },
 ];
 
-export function AddModal({ isOpen, onClose, onAdd }: AddModalProps) {
+export function AddModal({ isOpen, onClose, onAdd, initialImage }: AddModalProps) {
   const [type, setType] = useState<ItemType>('coupon');
   const [brand, setBrand] = useState('');
   const [title, setTitle] = useState('');
   const [barcode, setBarcode] = useState('');
+  const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined);
+  const [autoDetected, setAutoDetected] = useState(false);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [expiry, setExpiry] = useState(() => getRelativeDate(7));
   const [color, setColor] = useState<CardColor>('emerald');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setType('coupon');
       setBrand('');
       setTitle('');
-      setBarcode('');
+      setBarcode(initialImage?.detectedBarcode ?? '');
+      setImageDataUrl(initialImage?.dataUrl);
+      setAutoDetected(Boolean(initialImage?.detectedBarcode));
       setExpiry(getRelativeDate(7));
       setColor('emerald');
     }
-  }, [isOpen]);
+  }, [isOpen, initialImage]);
 
   if (!isOpen) return null;
 
@@ -47,9 +60,35 @@ export function AddModal({ isOpen, onClose, onAdd }: AddModalProps) {
     }
   };
 
+  const handleImageSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsProcessingImage(true);
+    try {
+      const [compressed, detected] = await Promise.all([
+        compressImageFile(file),
+        detectBarcodeFromFile(file),
+      ]);
+      setImageDataUrl(compressed);
+      if (detected) {
+        setBarcode(detected);
+        setAutoDetected(true);
+      } else {
+        setAutoDetected(false);
+      }
+    } catch (err) {
+      console.warn('이미지 처리 오류:', err);
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
   const generateRandomBarcode = () => {
     const randomNum = Math.floor(100000000000 + Math.random() * 900000000000).toString();
     setBarcode(randomNum);
+    setAutoDetected(false);
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -60,6 +99,7 @@ export function AddModal({ isOpen, onClose, onAdd }: AddModalProps) {
       brand: brand.trim(),
       title: title.trim(),
       barcode: barcode.trim(),
+      imageDataUrl,
       expiry: type === 'coupon' ? expiry : null,
       color,
       used: false,
@@ -91,6 +131,65 @@ export function AddModal({ isOpen, onClose, onAdd }: AddModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* 이미지로 넣기 */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              이미지로 넣기 (기프티콘 / 바코드 캡처)
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageSelect}
+              className="hidden"
+            />
+            {!imageDataUrl ? (
+              <button
+                type="button"
+                disabled={isProcessingImage}
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full py-3.5 px-4 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 active:bg-emerald-100/70 text-emerald-700 font-bold text-xs flex items-center justify-center gap-2 transition"
+              >
+                <ImagePlus className="w-4 h-4 shrink-0" />
+                <span>{isProcessingImage ? '이미지 불러오는 중...' : '사진첩에서 쿠폰/바코드 이미지 선택'}</span>
+              </button>
+            ) : (
+              <div className="relative rounded-2xl border border-slate-200 bg-slate-50 p-2.5 flex items-center gap-3">
+                <img
+                  src={imageDataUrl}
+                  alt="업로드된 쿠폰 이미지"
+                  className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-slate-800">쿠폰 이미지 첨부됨</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {autoDetected
+                      ? '바코드 번호가 자동으로 인식되었습니다.'
+                      : '바코드 번호 없이 이미지로도 바로 사용 가능합니다.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-[11px] font-semibold text-brand-600 mt-1"
+                  >
+                    다른 이미지로 변경
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageDataUrl(undefined);
+                    setAutoDetected(false);
+                  }}
+                  className="p-2 rounded-xl bg-white border border-slate-200 text-slate-400 active:text-rose-600 transition shrink-0"
+                  aria-label="이미지 삭제"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* 종류 선택 */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">종류 선택</label>
@@ -154,10 +253,12 @@ export function AddModal({ isOpen, onClose, onAdd }: AddModalProps) {
             />
           </div>
 
-          {/* 바코드 번호 */}
+          {/* 바코드 번호 (이미지가 첨부된 경우 선택 입력) */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-700">바코드 번호 (숫자/영문)</label>
+              <label className="block text-xs font-bold text-slate-700">
+                바코드 번호 {imageDataUrl ? '(선택)' : '(숫자/영문)'}
+              </label>
               <button
                 type="button"
                 onClick={generateRandomBarcode}
@@ -169,10 +270,13 @@ export function AddModal({ isOpen, onClose, onAdd }: AddModalProps) {
             <input
               type="text"
               inputMode="numeric"
-              required
+              required={!imageDataUrl}
               value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              placeholder="예: 8801234567890"
+              onChange={(e) => {
+                setBarcode(e.target.value);
+                setAutoDetected(false);
+              }}
+              placeholder={imageDataUrl ? '비워두면 첨부한 이미지로 표시됩니다' : '예: 8801234567890'}
               className="w-full px-3.5 py-3 rounded-xl bg-slate-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-base font-mono outline-none transition"
             />
           </div>

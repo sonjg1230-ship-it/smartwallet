@@ -18,7 +18,7 @@ export function BarcodeZoomModal({ item, onClose, onMarkUsed }: BarcodeZoomModal
       onClick={onClose}
     >
       <div
-        className="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl"
+        className="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl max-h-[90dvh] overflow-y-auto no-scrollbar"
         onClick={(e) => e.stopPropagation()}
       >
         <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-brand-100 text-brand-700 mb-2">
@@ -27,12 +27,23 @@ export function BarcodeZoomModal({ item, onClose, onMarkUsed }: BarcodeZoomModal
         <h3 className="text-sm font-semibold text-slate-500">{item.brand}</h3>
         <h2 className="text-xl font-extrabold text-slate-900 mb-5">{item.title}</h2>
 
-        {/* 고대비 바코드 영역 */}
-        <div className="bg-white p-4 rounded-2xl border-2 border-slate-100 flex flex-col items-center justify-center mb-4">
-          <BarcodeSvg code={item.barcode} height={90} className="w-full max-h-32" />
-          <p className="text-base font-mono font-bold tracking-widest text-slate-800 mt-2">
-            {formatBarcodeText(item.barcode)}
-          </p>
+        {/* 고대비 이미지 / 바코드 영역 */}
+        <div className="bg-white p-3.5 rounded-2xl border-2 border-slate-100 flex flex-col items-center justify-center mb-4 gap-3">
+          {item.imageDataUrl && (
+            <img
+              src={item.imageDataUrl}
+              alt={`${item.brand} ${item.title}`}
+              className="w-full max-h-72 object-contain rounded-xl bg-white"
+            />
+          )}
+          {item.barcode && (
+            <div className="w-full flex flex-col items-center">
+              <BarcodeSvg code={item.barcode} height={90} className="w-full max-h-32" />
+              <p className="text-base font-mono font-bold tracking-widest text-slate-800 mt-2">
+                {formatBarcodeText(item.barcode)}
+              </p>
+            </div>
+          )}
         </div>
 
         <p className="text-xs text-slate-400 mb-5">화면 밝기를 최대로 높이면 스캔이 더 잘 됩니다.</p>

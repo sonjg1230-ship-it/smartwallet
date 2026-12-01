@@ -10,6 +10,7 @@ export interface WalletItem {
   brand: string;
   title: string;
   barcode: string;
+  imageDataUrl?: string;
   expiry: string | null;
   color: CardColor;
   used: boolean;
