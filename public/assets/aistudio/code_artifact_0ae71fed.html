@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#ffffff">
+    <title>스마트 월렛 - 멤버십 & 쿠폰 자동 순차 사용</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Pretendard -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- JsBarcode (실제 스캔 가능한 바코드 생성 라이브러리) -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Apple SD Gothic Neo', 'Malgun Gothic', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 모바일 네이티브 앱 터치 및 스크롤 최적화 */
+        html, body {
+            overscroll-behavior-y: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        /* 노치 및 하단 홈 바(Safe Area) 대응 */
+        .pt-safe {
+            padding-top: max(0.875rem, env(safe-area-inset-top));
+        }
+        .pb-safe {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        }
+        .pb-safe-container {
+            padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+        }
+        /* 가로 스크롤바 숨김 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 움직이는 스마트 월렛 로고 애니메이션 */
+        @keyframes cardPop {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-4px) rotate(-3deg); }
+        }
+        @keyframes sparklePulse {
+            0%, 100% { opacity: 0.3; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.2); }
+        }
+        .logo-card-anim {
+            animation: cardPop 2.4s ease-in-out infinite;
+            transform-origin: center;
+        }
+        .logo-sparkle-anim {
+            animation: sparklePulse 2s ease-in-out infinite;
+            transform-origin: center;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-500 selection:text-white overflow-x-hidden">
+
+    <!-- 앱 전체 컨테이너 (모바일 100% 풀스크린 최적화) -->
+    <div class="w-full max-w-lg mx-auto min-h-[100dvh] bg-slate-50 flex flex-col relative pb-safe-container">
+        
+        <!-- 상단 헤더 -->
+        <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/60 px-4 pt-safe pb-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5 cursor-pointer" onclick="location.reload()">
+                <!-- 움직이는 커스텀 SVG 로고 -->
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-md shadow-emerald-500/20 relative overflow-hidden">
+                    <svg viewBox="0 0 40 40" class="w-8 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <!-- 튀어나오는 쿠폰/멤버십 카드 -->
+                        <g class="logo-card-anim">
+                            <rect x="9" y="6" width="22" height="16" rx="3" fill="#FBBF24"/>
+                            <rect x="12" y="10" width="8" height="2" rx="1" fill="#FEF3C7"/>
+                            <circle cx="27" cy="11" r="1.5" fill="#FEF3C7"/>
+                        </g>
+                        <!-- 지갑 본체 -->
+                        <rect x="6" y="14" width="28" height="19" rx="4.5" fill="#FFFFFF"/>
+                        <!-- 지갑 잠금 고리 -->
+                        <path d="M26 21.5H34V26.5H26C24.6193 26.5 23.5 25.3807 23.5 24C23.5 22.6193 24.6193 21.5 26 21.5Z" fill="#059669"/>
+                        <circle cx="26.5" cy="24" r="1.2" fill="#FFFFFF"/>
+                        <!-- 반짝임 포인트 -->
+                        <path class="logo-sparkle-anim" d="M33 5L33.8 7.2L36 8L33.8 8.8L33 11L32.2 8.8L30 8L32.2 7.2L33 5Z" fill="#FDE047"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base font-extrabold tracking-tight text-slate-900 leading-tight">스마트 월렛</h1>
+                    <p class="text-[11px] font-medium text-slate-500">자동 순차 사용 & 만료 알림</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- 알림 설정/확인 버튼 -->
+                <button onclick="openNotificationModal()" class="relative p-3 rounded-full bg-slate-100 active:bg-slate-200 text-slate-700 transition active:scale-95" aria-label="알림 센터">
+                    <i data-lucide="bell" class="w-5 h-5"></i>
+                    <span id="notiBadge" class="hidden absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white animate-pulse"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- 만료 임박 요약 배너 -->
+        <div id="urgentBanner" class="hidden mx-4 mt-3.5 p-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-lg shadow-rose-500/20 cursor-pointer transition active:scale-[0.98]" onclick="filterByTab('expiring')">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-white/20 rounded-xl shrink-0">
+                        <i data-lucide="alert-triangle" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <p id="urgentBannerTitle" class="text-xs font-bold">만료 임박 쿠폰이 있습니다!</p>
+                        <p id="urgentBannerDesc" class="text-[11px] text-white/90 mt-0.5">터치해서 바로 사용하세요.</p>
+                    </div>
+                </div>
+                <i data-lucide="chevron-right" class="w-5 h-5 text-white/80 shrink-0"></i>
+            </div>
+        </div>
+
+        <!-- 결제 시퀀스 (순차 사용 추천 카드) -->
+        <section class="px-4 mt-4">
+            <div class="flex items-center justify-between mb-2 px-1">
+                <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                    <i data-lucide="zap" class="w-4 h-4 text-amber-500 fill-amber-500"></i>
+                    지금 바로 순차 사용하기
+                </h2>
+                <span class="text-[11px] text-slate-400">좌우 스와이프 전환 가능</span>
+            </div>
+
+            <!-- 활성 바코드 카드 (터치 스와이프 지원) -->
+            <div id="quickUseContainer" class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 relative overflow-hidden select-none">
+                <!-- 자바스크립트로 동적 렌더링 -->
+            </div>
+        </section>
+
+        <!-- 카테고리 탭 & 검색 -->
+        <section class="px-4 mt-5 flex-1">
+            <!-- 탭 네비게이션 -->
+            <div class="flex p-1 bg-slate-200/70 rounded-2xl mb-3.5">
+                <button onclick="filterByTab('all')" id="tab-all" class="tab-btn flex-1 py-2.5 text-xs font-bold rounded-xl bg-white text-slate-900 shadow-sm transition">
+                    전체 (<span id="count-all">0</span>)
+                </button>
+                <button onclick="filterByTab('coupon')" id="tab-coupon" class="tab-btn flex-1 py-2.5 text-xs font-medium rounded-xl text-slate-600 active:text-slate-900 transition">
+                    쿠폰 (<span id="count-coupon">0</span>)
+                </button>
+                <button onclick="filterByTab('membership')" id="tab-membership" class="tab-btn flex-1 py-2.5 text-xs font-medium rounded-xl text-slate-600 active:text-slate-900 transition">
+                    멤버십 (<span id="count-membership">0</span>)
+                </button>
+                <button onclick="filterByTab('expiring')" id="tab-expiring" class="tab-btn flex-1 py-2.5 text-xs font-medium rounded-xl text-rose-600 active:text-rose-700 transition">
+                    임박 (<span id="count-expiring">0</span>)
+                </button>
+            </div>
+
+            <!-- 보관함 리스트 -->
+            <div id="itemList" class="space-y-2.5">
+                <!-- 자바스크립트로 동적 렌더링 -->
+            </div>
+        </section>
+
+        <!-- 하단 플로팅 액션 바 (등록 버튼 - Safe Area 대응) -->
+        <div class="fixed bottom-0 left-0 right-0 w-full max-w-lg mx-auto px-4 pt-3 pb-safe bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent pointer-events-none flex justify-center z-20">
+            <button onclick="openAddModal()" class="pointer-events-auto w-full py-4 px-6 rounded-2xl bg-slate-900 active:bg-slate-800 text-white font-bold text-sm shadow-xl shadow-slate-900/20 flex items-center justify-center gap-2 transition transform active:scale-95">
+                <i data-lucide="plus-circle" class="w-5 h-5 text-brand-400"></i>
+                새 멤버십 / 쿠폰 등록하기
+            </button>
+        </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 모달 1: 새 카드/쿠폰 등록 모달 (모바일 바텀 시트) -->
+    <!-- ========================================== -->
+    <div id="addModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end justify-center">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl p-5 pb-safe shadow-2xl transform transition-all max-h-[92dvh] overflow-y-auto no-scrollbar">
+            <!-- 바텀 시트 핸들 바 -->
+            <div class="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900">새 항목 등록</h3>
+                <button onclick="closeAddModal()" class="p-2.5 rounded-full bg-slate-100 text-slate-500 active:bg-slate-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="addForm" onsubmit="handleAddItem(event)" class="space-y-4">
+                <!-- 종류 선택 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">종류 선택</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="type" value="coupon" class="peer sr-only" checked onchange="toggleExpiryField(true)">
+                            <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-brand-500 peer-checked:bg-brand-50 text-center transition">
+                                <span class="text-sm font-bold text-slate-700 peer-checked:text-brand-700">🎟️ 모바일 쿠폰</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="type" value="membership" class="peer sr-only" onchange="toggleExpiryField(false)">
+                            <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-brand-500 peer-checked:bg-brand-50 text-center transition">
+                                <span class="text-sm font-bold text-slate-700 peer-checked:text-brand-700">💳 멤버십 적립</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 브랜드 / 사용처 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">사용처 (브랜드)</label>
+                    <input type="text" id="inputBrand" required placeholder="예: 스타벅스, GS25, 올리브영" class="w-full px-3.5 py-3 rounded-xl bg-slate-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-base outline-none transition">
+                </div>
+
+                <!-- 쿠폰/멤버십 이름 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">쿠폰명 / 카드명</label>
+                    <input type="text" id="inputTitle" required placeholder="예: 아메리카노 Tall 기프티콘, CJ ONE 적립" class="w-full px-3.5 py-3 rounded-xl bg-slate-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-base outline-none transition">
+                </div>
+
+                <!-- 바코드 번호 (모바일 숫자/영문 키패드 최적화) -->
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-bold text-slate-700">바코드 번호 (숫자/영문)</label>
+                        <button type="button" onclick="generateRandomBarcode()" class="text-xs font-semibold text-brand-600 py-1 px-2 active:bg-brand-50 rounded-lg">임시 번호 자동생성</button>
+                    </div>
+                    <input type="text" id="inputBarcode" inputmode="numeric" required placeholder="예: 8801234567890" class="w-full px-3.5 py-3 rounded-xl bg-slate-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-base font-mono outline-none transition">
+                </div>
+
+                <!-- 유효기간 (쿠폰일 때 필수, 멤버십은 선택) -->
+                <div id="expiryContainer">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">유효기간 만료일</label>
+                    <input type="date" id="inputExpiry" class="w-full px-3.5 py-3 rounded-xl bg-slate-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-base outline-none transition">
+                </div>
+
+                <!-- 카드 테마 색상 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">카드 컬러</label>
+                    <div class="flex gap-3.5">
+                        <label class="cursor-pointer p-1">
+                            <input type="radio" name="color" value="emerald" class="peer sr-only" checked>
+                            <div class="w-9 h-9 rounded-full bg-emerald-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-emerald-500"></div>
+                        </label>
+                        <label class="cursor-pointer p-1">
+                            <input type="radio" name="color" value="indigo" class="peer sr-only">
+                            <div class="w-9 h-9 rounded-full bg-indigo-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-indigo-500"></div>
+                        </label>
+                        <label class="cursor-pointer p-1">
+                            <input type="radio" name="color" value="amber" class="peer sr-only">
+                            <div class="w-9 h-9 rounded-full bg-amber-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-amber-500"></div>
+                        </label>
+                        <label class="cursor-pointer p-1">
+                            <input type="radio" name="color" value="rose" class="peer sr-only">
+                            <div class="w-9 h-9 rounded-full bg-rose-500 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-rose-500"></div>
+                        </label>
+                        <label class="cursor-pointer p-1">
+                            <input type="radio" name="color" value="slate" class="peer sr-only">
+                            <div class="w-9 h-9 rounded-full bg-slate-800 peer-checked:ring-2 peer-checked:ring-offset-2 peer-checked:ring-slate-800"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-4 rounded-2xl bg-brand-600 active:bg-brand-700 text-white font-bold text-sm shadow-lg shadow-brand-500/30 transition mt-2">
+                    저장하고 순차 목록에 추가
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 모달 2: 알림 센터 및 설정 모달 (모바일 바텀 시트) -->
+    <!-- ========================================== -->
+    <div id="notiModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end justify-center">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl p-5 pb-safe shadow-2xl max-h-[85dvh] flex flex-col">
+            <div class="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="bell-ring" class="w-5 h-5 text-brand-600"></i>
+                    <h3 class="text-lg font-bold text-slate-900">만료 임박 알림 센터</h3>
+                </div>
+                <button onclick="closeNotificationModal()" class="p-2.5 rounded-full bg-slate-100 text-slate-500 active:bg-slate-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- 브라우저 푸시 알림 권한 요청 카드 -->
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 mb-4 flex items-center justify-between gap-2">
+                <div>
+                    <p class="text-xs font-bold text-slate-800">스마트 자동 알림 수신</p>
+                    <p id="notiPermissionStatus" class="text-[11px] text-slate-500 mt-0.5">만료 3일 전부터 자동으로 알려드립니다.</p>
+                </div>
+                <button onclick="requestPushPermission()" id="btnRequestNoti" class="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold active:bg-brand-700 transition shrink-0">
+                    알림 켜기
+                </button>
+            </div>
+
+            <!-- 임박 알림 리스트 -->
+            <div id="notiList" class="space-y-2.5 overflow-y-auto flex-1 pr-1 no-scrollbar">
+                <!-- 동적 렌더링 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 모달 3: 전체화면 바코드 확대 보기 (매장 결제용) -->
+    <!-- ========================================== -->
+    <div id="barcodeZoomModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4" onclick="closeZoomModal()">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl" onclick="event.stopPropagation()">
+            <span id="zoomBadge" class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-brand-100 text-brand-700 mb-2">쿠폰</span>
+            <h3 id="zoomBrand" class="text-sm font-semibold text-slate-500">브랜드</h3>
+            <h2 id="zoomTitle" class="text-xl font-extrabold text-slate-900 mb-5">상품명</h2>
+            
+            <!-- 고대비 바코드 영역 -->
+            <div class="bg-white p-4 rounded-2xl border-2 border-slate-100 flex flex-col items-center justify-center mb-4">
+                <svg id="zoomBarcodeSvg" class="w-full max-h-32"></svg>
+                <p id="zoomCodeText" class="text-base font-mono font-bold tracking-widest text-slate-800 mt-2">0000 0000 0000</p>
+            </div>
+
+            <p class="text-xs text-slate-400 mb-5">화면 밝기를 최대로 높이면 스캔이 더 잘 됩니다.</p>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="closeZoomModal()" class="py-3.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm active:bg-slate-200 transition">
+                    닫기
+                </button>
+                <button id="zoomUseBtn" class="py-3.5 rounded-xl bg-brand-600 text-white font-bold text-sm active:bg-brand-700 transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    사용 완료
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 메시지 -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2 whitespace-nowrap">
+        <i data-lucide="check-circle" class="w-4 h-4 text-brand-400"></i>
+        <span id="toastMsg">처리되었습니다.</span>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 자바스크립트 로직 -->
+    <!-- ========================================== -->
+    <script>
+        // 기준일로부터 N일 뒤 날짜(YYYY-MM-DD) 계산 유틸리티
+        function getRelativeDate(daysFromNow) {
+            const date = new Date();
+            date.setDate(date.getDate() + daysFromNow);
+            return date.toISOString().split('T')[0];
+        }
+
+        // 상태 변수
+        let items = [];
+        let currentTab = 'all';
+        let quickIndex = 0;
+
+        // 로컬 스토리지 로드 (배포용: 초기 샘플 데이터 없이 빈 배열로 시작)
+        function loadItems() {
+            const saved = localStorage.getItem('smart_wallet_items_v1');
+            if (saved) {
+                items = JSON.parse(saved);
+            } else {
+                items = [];
+            }
+        }
+
+        function saveItems() {
+            localStorage.setItem('smart_wallet_items_v1', JSON.stringify(items));
+        }
+
+        // 남은 일수(D-Day) 계산
+        function getDaysRemaining(expiryDateStr) {
+            if (!expiryDateStr) return null;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const expiry = new Date(expiryDateStr);
+            expiry.setHours(0, 0, 0, 0);
+            const diffTime = expiry - today;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        // 순차 정렬 알고리즘: 미사용 항목 중 만료일이 가장 임박한 쿠폰 우선, 그다음 일반 쿠폰, 그다음 멤버십
+        function getSortedActiveItems() {
+            const active = items.filter(item => !item.used);
+            return active.sort((a, b) => {
+                const daysA = getDaysRemaining(a.expiry);
+                const daysB = getDaysRemaining(b.expiry);
+
+                // 둘 다 유효기간이 있는 경우 (더 빨리 만료되는 순)
+                if (daysA !== null && daysB !== null) return daysA - daysB;
+                // 유효기간 있는 쿠폰을 상시 멤버십보다 먼저 순차 배치
+                if (daysA !== null && daysB === null) return -1;
+                if (daysA === null && daysB !== null) return 1;
+                return 0;
+            });
+        }
+
+        // 컬러 매핑 유틸리티
+        function getColorClasses(color) {
+            const map = {
+                emerald: { bg: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-700', border: 'border-emerald-200' },
+                indigo: { bg: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-700', border: 'border-indigo-200' },
+                amber: { bg: 'bg-amber-500', soft: 'bg-amber-50 text-amber-700', border: 'border-amber-200' },
+                rose: { bg: 'bg-rose-500', soft: 'bg-rose-50 text-rose-700', border: 'border-rose-200' },
+                slate: { bg: 'bg-slate-800', soft: 'bg-slate-100 text-slate-700', border: 'border-slate-300' }
+            };
+            return map[color] || map.emerald;
+        }
+
+        // 바코드 렌더링 유틸리티
+        function renderBarcodeSvg(elementId, code, height = 56) {
+            try {
+                const svgEl = document.getElementById(elementId);
+                if (!svgEl) return;
+                JsBarcode(svgEl, code, {
+                    format: "CODE128",
+                    lineColor: "#0f172a",
+                    width: 2,
+                    height: height,
+                    displayValue: false,
+                    margin: 0
+                });
+            } catch (e) {
+                console.warn("바코드 생성 오류:", e);
+            }
+        }
+
+        // 전체 화면 렌더링
+        function renderAll() {
+            const sortedActive = getSortedActiveItems();
+            
+            // quickIndex 범위 보정
+            if (quickIndex >= sortedActive.length) quickIndex = 0;
+            if (quickIndex < 0) quickIndex = Math.max(0, sortedActive.length - 1);
+
+            renderQuickUseCard(sortedActive);
+            renderItemList();
+            updateCountsAndAlerts(sortedActive);
+            lucide.createIcons();
+        }
+
+        // 1. 상단 순차 사용 위젯 렌더링
+        function renderQuickUseCard(sortedActive) {
+            const container = document.getElementById('quickUseContainer');
+
+            if (sortedActive.length === 0) {
+                container.innerHTML = `
+                    <div class="py-8 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="inbox" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-bold text-slate-700">사용 가능한 쿠폰이나 멤버십이 없습니다</p>
+                        <p class="text-xs text-slate-400 mt-1">하단 버튼을 눌러 자주 쓰는 카드를 등록해 보세요!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const currentItem = sortedActive[quickIndex];
+            const daysLeft = getDaysRemaining(currentItem.expiry);
+            const colors = getColorClasses(currentItem.color);
+
+            let badgeHtml = '';
+            if (currentItem.type === 'membership') {
+                badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-600">💳 상시 멤버십</span>`;
+            } else if (daysLeft !== null) {
+                if (daysLeft < 0) {
+                    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-600">기간만료</span>`;
+                } else if (daysLeft === 0) {
+                    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-600 animate-pulse">🔥 오늘 만료 (D-Day)</span>`;
+                } else if (daysLeft <= 3) {
+                    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-600">⚠️ 만료 임박 D-${daysLeft}</span>`;
+                } else {
+                    badgeHtml = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-600">유효기간 D-${daysLeft}</span>`;
+                }
+            }
+
+            container.innerHTML = `
+                <!-- 상단 컬러 액센트 바 -->
+                <div class="absolute top-0 left-0 right-0 h-1.5 ${colors.bg}"></div>
+
+                <div class="flex items-start justify-between mb-3 pt-1">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-xs font-extrabold text-slate-500">${currentItem.brand}</span>
+                            ${badgeHtml}
+                        </div>
+                        <h3 class="text-base font-extrabold text-slate-900 leading-snug">${currentItem.title}</h3>
+                    </div>
+                    <span class="text-xs font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-lg shrink-0">
+                        ${quickIndex + 1} / ${sortedActive.length}
+                    </span>
+                </div>
+
+                <!-- 바코드 디스플레이 (클릭 시 확대) -->
+                <div onclick="openZoomModal('${currentItem.id}')" class="cursor-pointer bg-slate-50 active:bg-slate-100 border border-slate-200/80 rounded-2xl p-3.5 flex flex-col items-center justify-center transition mb-4">
+                    <svg id="quickBarcodeSvg" class="w-full h-16"></svg>
+                    <span class="text-xs font-mono font-semibold text-slate-600 tracking-widest mt-1">${formatBarcodeText(currentItem.barcode)}</span>
+                </div>
+
+                <!-- 순차 제어 액션 버튼 (모바일 엄지 터치 최적화) -->
+                <div class="flex items-center gap-2">
+                    <button onclick="prevQuickCard()" class="p-3.5 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 transition active:scale-95" aria-label="이전 카드">
+                        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                    </button>
+                    
+                    ${currentItem.type === 'coupon' ? `
+                        <button onclick="markAsUsed('${currentItem.id}')" class="flex-1 py-3.5 px-3 rounded-xl bg-brand-600 active:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 flex items-center justify-center gap-1.5 transition active:scale-95">
+                            <i data-lucide="check" class="w-4 h-4 shrink-0"></i>
+                            <span class="truncate">사용 완료 & 다음 전환</span>
+                        </button>
+                    ` : `
+                        <button onclick="nextQuickCard()" class="flex-1 py-3.5 px-3 rounded-xl bg-slate-900 active:bg-slate-800 text-white font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition active:scale-95">
+                            <i data-lucide="arrow-right-circle" class="w-4 h-4 shrink-0"></i>
+                            <span class="truncate">적립 완료 & 다음 수단</span>
+                        </button>
+                    `}
+
+                    <button onclick="nextQuickCard()" class="p-3.5 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 transition active:scale-95" aria-label="다음 카드">
+                        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            `;
+
+            // 바코드 SVG 생성
+            setTimeout(() => renderBarcodeSvg('quickBarcodeSvg', currentItem.barcode, 54), 0);
+        }
+
+        // 2. 하단 전체 보관함 리스트 렌더링
+        function renderItemList() {
+            const listEl = document.getElementById('itemList');
+            const sortedActive = getSortedActiveItems();
+            const usedItems = items.filter(i => i.used);
+
+            let filtered = sortedActive;
+            if (currentTab === 'coupon') {
+                filtered = sortedActive.filter(i => i.type === 'coupon');
+            } else if (currentTab === 'membership') {
+                filtered = sortedActive.filter(i => i.type === 'membership');
+            } else if (currentTab === 'expiring') {
+                filtered = sortedActive.filter(i => {
+                    const d = getDaysRemaining(i.expiry);
+                    return d !== null && d <= 3;
+                });
+            }
+
+            if (filtered.length === 0 && (currentTab !== 'all' || usedItems.length === 0)) {
+                listEl.innerHTML = `
+                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/60">
+                        <p class="text-sm font-semibold text-slate-500">해당 분류에 보관된 항목이 없습니다.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = filtered.map((item, idx) => {
+                const daysLeft = getDaysRemaining(item.expiry);
+                const colors = getColorClasses(item.color);
+                const isUrgent = daysLeft !== null && daysLeft <= 3;
+
+                let statusBadge = '';
+                if (item.type === 'membership') {
+                    statusBadge = `<span class="text-[11px] font-semibold text-slate-400">상시 적립</span>`;
+                } else if (daysLeft !== null) {
+                    if (daysLeft < 0) statusBadge = `<span class="text-[11px] font-bold text-slate-400">만료됨</span>`;
+                    else if (daysLeft === 0) statusBadge = `<span class="text-[11px] font-bold text-rose-600">오늘 만료</span>`;
+                    else if (daysLeft <= 3) statusBadge = `<span class="text-[11px] font-bold text-rose-600">D-${daysLeft} 임박</span>`;
+                    else statusBadge = `<span class="text-[11px] font-semibold text-emerald-600">D-${daysLeft} (${item.expiry})</span>`;
+                }
+
+                return `
+                    <div class="bg-white rounded-2xl p-3.5 border ${isUrgent ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200/70'} shadow-sm flex items-center justify-between transition">
+                        <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer" onclick="selectQuickCard('${item.id}')">
+                            <!-- 순번 & 컬러 인디케이터 -->
+                            <div class="w-10 h-10 rounded-xl ${colors.bg} text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm">
+                                ${idx + 1}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-xs font-bold text-slate-500">${item.brand}</span>
+                                    <span class="text-slate-300">•</span>
+                                    ${statusBadge}
+                                </div>
+                                <p class="text-sm font-bold text-slate-900 truncate mt-0.5">${item.title}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 ml-2">
+                            <button onclick="openZoomModal('${item.id}')" class="p-2.5 rounded-xl bg-slate-50 active:bg-brand-50 text-slate-600 active:text-brand-600 transition" title="바코드 열기">
+                                <i data-lucide="qr-code" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteItem('${item.id}')" class="p-2.5 rounded-xl bg-slate-50 active:bg-rose-50 text-slate-400 active:text-rose-600 transition" title="삭제">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 전체 탭일 때만 하단에 '사용 완료된 쿠폰' 접힘 섹션 표시
+            if (currentTab === 'all' && usedItems.length > 0) {
+                html += `
+                    <div class="pt-4">
+                        <div class="flex items-center justify-between px-1 mb-2">
+                            <span class="text-xs font-bold text-slate-400">사용 완료된 쿠폰 (${usedItems.length})</span>
+                            <button onclick="clearUsedItems()" class="text-[11px] text-slate-400 active:text-rose-500">기록 비우기</button>
+                        </div>
+                        <div class="space-y-2 opacity-60">
+                            ${usedItems.map(item => `
+                                <div class="bg-slate-100 rounded-xl p-3 flex items-center justify-between">
+                                    <div class="min-w-0">
+                                        <span class="text-[11px] font-semibold text-slate-500">${item.brand}</span>
+                                        <p class="text-xs font-bold text-slate-600 line-through truncate">${item.title}</p>
+                                    </div>
+                                    <button onclick="restoreItem('${item.id}')" class="text-[11px] font-bold text-brand-600 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 shrink-0">복원</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            listEl.innerHTML = html;
+        }
+
+        // 3. 카운트 및 만료 임박 배너/알림 업데이트
+        function updateCountsAndAlerts(sortedActive) {
+            const coupons = sortedActive.filter(i => i.type === 'coupon');
+            const memberships = sortedActive.filter(i => i.type === 'membership');
+            const expiring = sortedActive.filter(i => {
+                const d = getDaysRemaining(i.expiry);
+                return d !== null && d <= 3;
+            });
+
+            document.getElementById('count-all').textContent = sortedActive.length;
+            document.getElementById('count-coupon').textContent = coupons.length;
+            document.getElementById('count-membership').textContent = memberships.length;
+            document.getElementById('count-expiring').textContent = expiring.length;
+
+            const urgentBanner = document.getElementById('urgentBanner');
+            const notiBadge = document.getElementById('notiBadge');
+
+            if (expiring.length > 0) {
+                urgentBanner.classList.remove('hidden');
+                notiBadge.classList.remove('hidden');
+                const first = expiring[0];
+                const d = getDaysRemaining(first.expiry);
+                const dText = d === 0 ? '오늘 만료' : (d < 0 ? '만료 경과' : `${d}일 남음`);
+                document.getElementById('urgentBannerTitle').textContent = `만료 임박 쿠폰 ${expiring.length}건이 있습니다!`;
+                document.getElementById('urgentBannerDesc').textContent = `[${first.brand}] ${first.title} (${dText})`;
+            } else {
+                urgentBanner.classList.add('hidden');
+                notiBadge.classList.add('hidden');
+            }
+        }
+
+        // 순차 카드 제어 함수
+        function nextQuickCard() {
+            const sortedActive = getSortedActiveItems();
+            if (sortedActive.length <= 1) return;
+            quickIndex = (quickIndex + 1) % sortedActive.length;
+            renderAll();
+        }
+
+        function prevQuickCard() {
+            const sortedActive = getSortedActiveItems();
+            if (sortedActive.length <= 1) return;
+            quickIndex = (quickIndex - 1 + sortedActive.length) % sortedActive.length;
+            renderAll();
+        }
+
+        function selectQuickCard(id) {
+            const sortedActive = getSortedActiveItems();
+            const foundIdx = sortedActive.findIndex(i => i.id === id);
+            if (foundIdx !== -1) {
+                quickIndex = foundIdx;
+                renderAll();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                showToast('상단 순차 결제 카드로 불러왔습니다.');
+            }
+        }
+
+        // 사용 완료 처리 및 다음 쿠폰 자동 전환
+        function markAsUsed(id) {
+            const idx = items.findIndex(i => i.id === id);
+            if (idx !== -1) {
+                items[idx].used = true;
+                saveItems();
+                closeZoomModal();
+                renderAll();
+                showToast('사용 완료! 다음 순서 카드로 자동 전환되었습니다.');
+            }
+        }
+
+        function restoreItem(id) {
+            const idx = items.findIndex(i => i.id === id);
+            if (idx !== -1) {
+                items[idx].used = false;
+                saveItems();
+                renderAll();
+                showToast('쿠폰이 다시 활성화되었습니다.');
+            }
+        }
+
+        function deleteItem(id) {
+            items = items.filter(i => i.id !== id);
+            saveItems();
+            renderAll();
+            showToast('항목이 삭제되었습니다.');
+        }
+
+        function clearUsedItems() {
+            items = items.filter(i => !i.used);
+            saveItems();
+            renderAll();
+            showToast('사용 완료된 기록을 정리했습니다.');
+        }
+
+        // 탭 필터링
+        function filterByTab(tabName) {
+            currentTab = tabName;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-slate-900', 'font-bold', 'shadow-sm');
+                btn.classList.add('text-slate-600', 'font-medium');
+            });
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-slate-600', 'font-medium');
+                activeBtn.classList.add('bg-white', 'text-slate-900', 'font-bold', 'shadow-sm');
+            }
+            renderItemList();
+        }
+
+        // 모달 1: 새 항목 등록 제어
+        function openAddModal() {
+            document.getElementById('addForm').reset();
+            // 기본 유효기간을 오늘로부터 7일 뒤로 세팅
+            document.getElementById('inputExpiry').value = getRelativeDate(7);
+            toggleExpiryField(true);
+            document.getElementById('addModal').classList.remove('hidden');
+        }
+
+        function closeAddModal() {
+            document.getElementById('addModal').classList.add('hidden');
+        }
+
+        function toggleExpiryField(isCoupon) {
+            const container = document.getElementById('expiryContainer');
+            const input = document.getElementById('inputExpiry');
+            if (isCoupon) {
+                container.classList.remove('opacity-50');
+                input.required = true;
+            } else {
+                container.classList.add('opacity-50');
+                input.required = false;
+                input.value = '';
+            }
+        }
+
+        function generateRandomBarcode() {
+            const randomNum = Math.floor(100000000000 + Math.random() * 900000000000).toString();
+            document.getElementById('inputBarcode').value = randomNum;
+        }
+
+        function handleAddItem(e) {
+            e.preventDefault();
+            const type = document.querySelector('input[name="type"]:checked').value;
+            const brand = document.getElementById('inputBrand').value.trim();
+            const title = document.getElementById('inputTitle').value.trim();
+            const barcode = document.getElementById('inputBarcode').value.trim();
+            const expiry = type === 'coupon' ? document.getElementById('inputExpiry').value : null;
+            const color = document.querySelector('input[name="color"]:checked').value;
+
+            const newItem = {
+                id: 'item-' + Date.now(),
+                type,
+                brand,
+                title,
+                barcode,
+                expiry,
+                color,
+                used: false
+            };
+
+            items.push(newItem);
+            saveItems();
+            closeAddModal();
+            quickIndex = 0; // 새로 등록 후 가장 우선순위 카드로 포커스
+            renderAll();
+            showToast('새 항목이 등록되어 순차 목록에 반영되었습니다.');
+        }
+
+        // 모달 2: 알림 센터 및 브라우저 푸시 알림
+        function openNotificationModal() {
+            const sortedActive = getSortedActiveItems();
+            const expiring = sortedActive.filter(i => {
+                const d = getDaysRemaining(i.expiry);
+                return d !== null && d <= 3;
+            });
+
+            const notiList = document.getElementById('notiList');
+            if (expiring.length === 0) {
+                notiList.innerHTML = `
+                    <div class="py-10 text-center text-slate-400">
+                        <p class="text-sm font-semibold">현재 만료가 임박한 쿠폰이 없습니다.</p>
+                        <p class="text-xs mt-1">모든 쿠폰의 유효기간이 여유롭습니다.</p>
+                    </div>
+                `;
+            } else {
+                notiList.innerHTML = expiring.map(item => {
+                    const d = getDaysRemaining(item.expiry);
+                    const badge = d < 0 ? '기간 만료' : (d === 0 ? '오늘 마감!' : `D-${d} 남음`);
+                    return `
+                        <div class="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 flex items-center justify-between">
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-bold">${badge}</span>
+                                    <span class="text-xs font-bold text-slate-700">${item.brand}</span>
+                                </div>
+                                <p class="text-sm font-extrabold text-slate-900 mt-1">${item.title}</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">만료일: ${item.expiry}</p>
+                            </div>
+                            <button onclick="closeNotificationModal(); openZoomModal('${item.id}')" class="px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-bold active:bg-rose-500 active:text-white transition shrink-0">
+                                바로 쓰기
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            updateNotiPermissionUI();
+            document.getElementById('notiModal').classList.remove('hidden');
+        }
+
+        function closeNotificationModal() {
+            document.getElementById('notiModal').classList.add('hidden');
+        }
+
+        function updateNotiPermissionUI() {
+            const statusEl = document.getElementById('notiPermissionStatus');
+            const btnEl = document.getElementById('btnRequestNoti');
+            if (!("Notification" in window)) {
+                statusEl.textContent = "이 브라우저는 푸시 알림을 지원하지 않습니다.";
+                btnEl.classList.add('hidden');
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                statusEl.textContent = "✅ 자동 알림이 활성화되어 있습니다.";
+                btnEl.textContent = "테스트 발송";
+            } else if (Notification.permission === 'denied') {
+                statusEl.textContent = "브라우저 설정에서 알림 권한이 차단되어 있습니다.";
+                btnEl.classList.add('hidden');
+            }
+        }
+
+        function requestPushPermission() {
+            if (!("Notification" in window)) return;
+            if (Notification.permission === 'granted') {
+                sendSampleNotification();
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                updateNotiPermissionUI();
+                if (permission === 'granted') {
+                    showToast('알림 권한이 허용되었습니다.');
+                    sendSampleNotification();
+                }
+            });
+        }
+
+        function sendSampleNotification() {
+            const sortedActive = getSortedActiveItems();
+            const expiring = sortedActive.filter(i => {
+                const d = getDaysRemaining(i.expiry);
+                return d !== null && d <= 3;
+            });
+            const target = expiring[0] || sortedActive[0];
+            if (target && Notification.permission === 'granted') {
+                new Notification(`[스마트 월렛] 만료 임박 알림`, {
+                    body: `${target.brand} - ${target.title} 사용을 잊지 마세요!`
+                });
+            }
+        }
+
+        // 모달 3: 전체화면 바코드 확대
+        function openZoomModal(id) {
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+
+            document.getElementById('zoomBadge').textContent = item.type === 'coupon' ? '🎟️ 모바일 쿠폰' : '💳 멤버십 적립';
+            document.getElementById('zoomBrand').textContent = item.brand;
+            document.getElementById('zoomTitle').textContent = item.title;
+            document.getElementById('zoomCodeText').textContent = formatBarcodeText(item.barcode);
+
+            const useBtn = document.getElementById('zoomUseBtn');
+            if (item.type === 'coupon') {
+                useBtn.classList.remove('hidden');
+                useBtn.onclick = () => markAsUsed(item.id);
+            } else {
+                useBtn.classList.add('hidden');
+            }
+
+            document.getElementById('barcodeZoomModal').classList.remove('hidden');
+            setTimeout(() => renderBarcodeSvg('zoomBarcodeSvg', item.barcode, 90), 10);
+        }
+
+        function closeZoomModal() {
+            document.getElementById('barcodeZoomModal').classList.add('hidden');
+        }
+
+        // 유틸리티: 바코드 번호 4자리씩 띄어쓰기
+        function formatBarcodeText(code) {
+            return code.replace(/(.{4})/g, '$1 ').trim();
+        }
+
+        // 유틸리티: 토스트 알림 표시
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2500);
+        }
+
+        // 앱 초기화 실행 및 모바일 터치 스와이프 이벤트 등록
+        window.addEventListener('DOMContentLoaded', () => {
+            loadItems();
+            renderAll();
+            initMobileSwipeGesture();
+        });
+
+        // 모바일 순차 카드 좌우 스와이프 제스처 지원
+        function initMobileSwipeGesture() {
+            const quickCard = document.getElementById('quickUseContainer');
+            let touchStartX = 0;
+            let touchEndX = 0;
+
+            quickCard.addEventListener('touchstart', (e) => {
+                touchStartX = e.changedTouches[0].screenX;
+            }, { passive: true });
+
+            quickCard.addEventListener('touchend', (e) => {
+                touchEndX = e.changedTouches[0].screenX;
+                const diffX = touchStartX - touchEndX;
+                if (Math.abs(diffX) > 45) { // 45px 이상 스와이프 시 전환
+                    if (diffX > 0) {
+                        nextQuickCard();
+                    } else {
+                        prevQuickCard();
+                    }
+                }
+            }, { passive: true });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "스마트 월렛",
+  "description": "멤버십 & 쿠폰 자동 순차 사용 및 만료 임박 알림 지갑 앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
